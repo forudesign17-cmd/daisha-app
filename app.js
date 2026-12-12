@@ -135,9 +135,14 @@ function span(l) {
   else e = parse(l.end).getTime();
   return [s, Math.max(e, s)];
 }
-// 準備時間を含む占有区間
+// 返却予定を過ぎて、まだ返っていない貸出
+function isOverdue(l) {
+  return l.type === 'loan' && !l.returned && !l.cancelled && !l.undecided && !!l.end && parse(l.end).getTime() < Date.now();
+}
+// 準備時間を含む占有区間（返却遅れの車は、返却するまで使用中として扱う）
 function occ(l) {
-  const [s, e] = span(l);
+  let [s, e] = span(l);
+  if (isOverdue(l)) e = Date.now();
   const p = l.type === 'loan' && !(l.undecided || !l.end) ? prepMs() : 0;
   return [s, e + p];
 }
@@ -903,7 +908,8 @@ function searchView() {
   const res = a[1] > a[0] ? activeVehicles().filter((v) => !s.cat || v.category === s.cat).map((v) => {
     const busy = loansOf(v.id).filter((l) => overlap([a[0], a[1] + prepMs()], occ(l)));
     const ng = v.inspection && a[1] > new Date(v.inspection + 'T23:59:59').getTime();
-    return { v, busy, ng };
+    const od = loansOf(v.id).some(isOverdue);
+    return { v, busy, ng, od };
   }) : [];
   return `
   <div class="toolbar"><h2 style="margin:0">空き検索</h2></div>
@@ -913,10 +919,10 @@ function searchView() {
     <label>登録区分 <select id="sCat"><option value="">すべて</option><option ${s.cat === '代車' ? 'selected' : ''}>代車</option><option ${s.cat === 'レンタカー' ? 'selected' : ''}>レンタカー</option></select></label>
   </div><p class="muted" style="margin-bottom:0">終了後の準備時間（${db.settings.prepHours}時間）も含めて判定します。</p></div>
   <div class="card scroll cardwrap"><table class="stack"><thead><tr><th>判定</th><th>車両</th><th>登録</th><th>備考</th><th></th></tr></thead><tbody>
-  ${a[1] <= a[0] ? '<tr><td colspan="5" class="red">終了は開始より後にしてください</td></tr>' : res.map(({ v, busy, ng }) => `<tr>
-    <td data-label="判定">${busy.length ? '<span class="badge s-late">埋まり</span>' : ng ? '<span class="badge s-tbd">車検注意</span>' : '<span class="badge s-resv">空き</span>'}</td>
+  ${a[1] <= a[0] ? '<tr><td colspan="5" class="red">終了は開始より後にしてください</td></tr>' : res.map(({ v, busy, ng, od }) => `<tr>
+    <td data-label="判定">${busy.length ? '<span class="badge s-late">埋まり</span>' : od ? '<span class="badge s-late">返却遅れ</span>' : ng ? '<span class="badge s-tbd">車検注意</span>' : '<span class="badge s-resv">空き</span>'}</td>
     <td data-label="車両"><b>${esc(v.name)}</b> <span class="muted">${esc(v.plate)}</span></td><td data-label="登録">${catBadge(v.category)}</td>
-    <td data-label="備考" class="muted">${busy.length ? busy.map((l) => `${esc(l.customer)} ${fmt(l.start)}〜${l.end && !l.undecided ? fmt(l.end) : '未定'}`).join(' / ') : ng ? `車検期限 ${v.inspection} を過ぎます` : ''}</td>
+    <td data-label="備考" class="muted">${busy.length ? busy.map((l) => `${esc(l.customer)} ${fmt(l.start)}〜${l.end && !l.undecided ? fmt(l.end) : '未定'}`).join(' / ') : od ? 'まだ返却されていません' : ng ? `車検期限 ${v.inspection} を過ぎます` : ''}</td>
     <td>${busy.length ? '' : `<button class="btn sm primary" data-book="${esc(v.id)}">この車で予約</button>`}</td></tr>`).join('')}
   </tbody></table></div>`;
 }
