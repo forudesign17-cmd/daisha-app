@@ -413,3 +413,15 @@ body.tv .bar .why{font-size:13px;padding:2px 11px}
 #tip .tip-f{margin-top:9px;padding-top:7px;border-top:1px solid var(--line);color:var(--sub);font-size:11px}
 @media (prefers-reduced-motion:no-preference){#tip:not([hidden]){animation:tipIn .1s ease-out}@keyframes tipIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}}
 @media (hover:none){#tip{display:none!important}}
+
+/* ---- 担当の代車 / 返却 ---- */
+.card.mine{margin-bottom:18px}
+.mine-head{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.mine-head h3{margin:0}
+.mine h4{margin:14px 0 0;font-size:12px;color:var(--sub);font-weight:600}
+.mine .hint{margin:10px 0 0}
+.mine ul.list li{flex-wrap:wrap;row-gap:2px}
+.mine ul.list .detail{flex:1 1 100%;font-size:13px}
+.mine [data-ret]{min-width:64px}
+.odo-big{font-size:26px;min-height:56px;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+@media (max-width:760px){ .mine [data-ret]{min-height:44px;min-width:76px} .odo-big{font-size:26px} }

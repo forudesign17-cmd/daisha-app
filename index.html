@@ -49,8 +49,8 @@
       <label>開始 <input type="datetime-local" name="start" required></label>
       <label>終了（返却予定） <input type="datetime-local" name="end"></label>
     </div>
-    <label id="reasonRow" style="margin-top:12px">用件（なぜ貸し出すか）
-      <input name="reason" maxlength="30" placeholder="例：車検、板金修理、事故修理…" autocomplete="off">
+    <label id="reasonRow" style="margin-top:12px">用件（なぜ貸し出すか・複数選べます）
+      <input name="reason" maxlength="60" placeholder="例：車検、鈑金修理、販売…" autocomplete="off">
     </label>
     <div class="chips" id="reasonChips" style="margin-top:8px"></div>
     <label id="purposeRow" style="margin-top:12px">保険の扱い
@@ -67,17 +67,38 @@
       <button type="button" class="chip" data-preset="d3">+3日</button>
     </div>
     <div class="checks">
-      <label><input type="checkbox" name="undecided"> 返却未定（板金など）</label>
+      <label><input type="checkbox" name="undecided"> 返却未定（鈑金など）</label>
       <label><input type="checkbox" name="returned"> 返却済</label>
       <label><input type="checkbox" name="cancelled"> 取消</label>
     </div>
+    <label id="odoRow" hidden style="margin-bottom:12px">返却時の走行距離（km）
+      <input type="number" name="returnOdo" min="0" step="1" inputmode="numeric" pattern="[0-9]*">
+    </label>
     <label>メモ <textarea name="note" rows="2"></textarea></label>
     <div id="loanWarn" class="warn" hidden></div>
     <div class="dlg-actions">
       <button type="button" class="btn danger" id="loanDelete">削除</button>
+      <button type="button" class="btn tonal" id="loanReturn" hidden>返却する</button>
       <span class="spacer"></span>
       <button type="button" class="btn" id="loanCancel">閉じる</button>
       <button type="submit" class="btn primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="retDlg">
+  <form method="dialog" id="retForm">
+    <h2>返却</h2>
+    <p id="retInfo" class="muted" style="margin:6px 0 14px"></p>
+    <label>返却時の走行距離（km）
+      <input type="number" name="odo" class="odo-big" min="0" step="1" inputmode="numeric" pattern="[0-9]*" autocomplete="off">
+    </label>
+    <div id="retPrev" class="hint" style="margin:6px 0 14px"></div>
+    <label>返却日時 <input type="datetime-local" name="at"></label>
+    <div class="dlg-actions">
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="retCancel">閉じる</button>
+      <button type="submit" class="btn primary">返却する</button>
     </div>
   </form>
 </dialog>

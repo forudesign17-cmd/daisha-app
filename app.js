@@ -33,7 +33,7 @@ function seed() {
   });
   const loans = [
     L(1, 1, '山田様', '佐藤', at(0, 9), at(0, 17), { note: '車検入庫' }),
-    L(2, 2, '高橋様', '鈴木', at(-9, 10), '', { undecided: true, note: '板金修理（部品待ち）' }),
+    L(2, 2, '高橋様', '鈴木', at(-9, 10), '', { undecided: true, note: '鈑金修理（部品待ち）' }),
     L(3, 3, '伊藤様', '田中', at(0, 13), at(3, 12), { purpose: 'insurance', note: '事故修理（保険対応）' }),
     L(4, 4, '', '田中', at(0, 10), at(2, 17), { type: 'ng', note: '点検整備' }),
     L(5, 5, '渡辺様', '佐藤', at(-2, 9), at(-1, 15), { note: '返却連絡待ち' }),
@@ -56,9 +56,9 @@ function seed() {
   ];
   // 用件（なぜ貸し出しているか）とメモ
   const info = {
-    1: ['車検'], 2: ['板金修理', '部品待ち'], 3: ['事故修理'], 4: ['点検・整備'], 5: ['修理', '返却連絡待ち'], 6: ['事故修理'], 7: ['点検・整備'],
+    1: ['車検'], 2: ['鈑金修理', '部品待ち'], 3: ['事故修理'], 4: ['点検・整備'], 5: ['修理', '返却連絡待ち'], 6: ['事故修理'], 7: ['点検・整備'],
     8: ['納車・引取'], 9: ['車検'], 10: ['納車待ち'], 11: ['事故修理'], 12: ['点検・整備'], 13: ['車検'], 14: ['事故修理'], 15: ['事故修理'],
-    16: ['板金修理', '部品待ち（登録区分の注意の例）'], 17: ['点検・整備'], 18: ['車検'], 19: ['事故修理'], 20: ['点検・整備'], 21: ['車検'],
+    16: ['鈑金修理', '部品待ち（登録区分の注意の例）'], 17: ['点検・整備'], 18: ['車検'], 19: ['事故修理'], 20: ['点検・整備'], 21: ['車検'],
   };
   loans.forEach((l) => { const x = info[Number(l.id.slice(1))]; if (x) { l.reason = x[0]; l.note = x[1] || ''; } });
   return { settings: { prepHours: 1, dayStart: 8, dayEnd: 20 }, staff: ['佐藤', '鈴木', '田中'], vehicles, loans };
@@ -294,6 +294,32 @@ function centerNow(bd) {
 }
 
 // ---------- ダッシュボード ----------
+// この端末を使っている担当者（店舗ごとに覚える）
+const ME_KEY = 'daisha-me:' + ((window.SESSION && window.SESSION.shop) || 'none');
+function myName() {
+  let n = '';
+  try { n = localStorage.getItem(ME_KEY) || ''; } catch (e) { /* 無視 */ }
+  return db.staff.includes(n) ? n : '';
+}
+function setMyName(n) { try { if (n) localStorage.setItem(ME_KEY, n); else localStorage.removeItem(ME_KEY); } catch (e) { /* 無視 */ } }
+function myCard() {
+  if (!db.staff.length) return '';
+  const me = myName();
+  const mine = db.loans.filter((l) => me && l.staff === me && l.type === 'loan' && !l.cancelled && !l.returned);
+  const rank = { 遅延: 0, 返却未定: 1, 貸出中: 2 };
+  const out = mine.filter(isOut).sort((a, b) => rank[status(a)] - rank[status(b)] || (a.end || '9').localeCompare(b.end || '9'));
+  const next = mine.filter((l) => !isOut(l)).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 5);
+  const item = (l, when, btn) => {
+    const v = vehicle(l.vehicleId);
+    return `<li class="click" data-edit="${l.id}">${badge(status(l))}<span class="grow"><b>${esc(v?.name)}</b> <span class="muted">${esc(v?.plate)}</span></span>${btn ? `<button type="button" class="btn sm primary" data-ret="${l.id}">返却</button>` : ''}<span class="detail">${esc(l.customer)}${l.reason ? ` <span class="why-tag">${esc(l.reason)}</span>` : ''} <span class="muted">${when}</span></span></li>`;
+  };
+  return `<div class="card mine">
+    <div class="mine-head"><h3>担当の代車</h3><div class="chips">${db.staff.map((s) => `<button type="button" class="chip ${s === me ? 'on' : ''}" aria-pressed="${s === me}" data-me="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>
+    ${!me ? '<p class="hint">自分の名前を押すと、担当している代車がここに出ます。この端末で覚えます。</p>' : `
+    <ul class="list">${out.map((l) => item(l, l.undecided || !l.end ? '返却未定' : `返却予定 ${fmt(l.end)}`, true)).join('') || '<li class="muted">いま出している代車はありません</li>'}</ul>
+    ${next.length ? `<h4>これからの予約</h4><ul class="list">${next.map((l) => item(l, `開始 ${fmt(l.start)}`, false)).join('')}</ul>` : ''}`}
+  </div>`;
+}
 function dashboard() {
   if (!db.vehicles.length) {
     return `<div class="card" style="max-width:560px;margin:24px auto;text-align:center;padding:32px 24px">
@@ -317,6 +343,7 @@ function dashboard() {
   const row = (l, extra = '') => `<li class="click" data-edit="${l.id}">${badge(st(l))}<span class="grow"><b>${esc(vehicle(l.vehicleId)?.name)}</b> <span class="muted">${esc(l.customer)}</span>${l.reason ? ` <span class="why-tag">${esc(l.reason)}</span>` : ''}</span><span class="muted">${extra}</span></li>`;
   const empty = '<li class="muted">なし</li>';
   return `
+  ${myCard()}
   <div class="cards">
     <div class="card stat"><div class="n">${cnt('貸出中')}</div><div class="l">貸出中</div></div>
     <div class="card stat"><div class="n">${freeNow.length}<span class="muted" style="font-size:16px"> / ${activeVehicles().length}</span></div><div class="l">いま空いている車</div></div>
@@ -532,6 +559,7 @@ function tipHtml(l, isBar = true) {
   if (open) rows.push(['期間', `${esc(fmt(l.start))} 〜 <b>未定</b><br><span class="muted">${esc(durText(Date.now() - s))}経過</span>`]);
   else rows.push(['期間', `${esc(fmt(l.start))} 〜 ${esc(fmt(l.end))}<br><span class="muted">${esc(durText(e - s))}</span>`]);
   if (l.returned) rows.push(['返却', esc(l.returnedAt ? fmt(l.returnedAt) : '済')]);
+  if (hasNum(l.returnOdo)) rows.push(['返却時の距離', `${Number(l.returnOdo).toLocaleString()}km`]);
   if (l.staff) rows.push(['担当', esc(l.staff)]);
   if (l.type === 'loan') rows.push(['保険の扱い', l.purpose === 'insurance' ? '<span class="badge ins">保険対応</span>' : '通常（無償の貸出）']);
   if (l.note) rows.push(['メモ', esc(l.note)]);
@@ -833,6 +861,8 @@ function ledger() {
     <tbody>${rows || '<tr><td colspan="9" class="muted">該当なし。右上の「＋ 新規貸出」から登録できます。</td></tr>'}</tbody></table></div>`;
 }
 function bindLedger() {
+  main.querySelectorAll('[data-me]').forEach((b) => b.onclick = () => { setMyName(b.dataset.me === myName() ? '' : b.dataset.me); render(); });
+  main.querySelectorAll('[data-ret]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); openReturn(b.dataset.ret); });
   main.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => { ui.view = b.dataset.go; ui.anim = true; render(); });
   main.querySelectorAll('[data-edit]').forEach((r) => r.onclick = () => openLoan(r.dataset.edit));
   main.querySelectorAll('[data-vedit]').forEach((r) => r.onclick = () => openVeh(r.dataset.vedit));
@@ -955,35 +985,42 @@ function openLoan(id, pre = {}) {
   $('#loanTitle').textContent = editingLoan ? '貸出を編集' : '新規貸出';
   $('#loanDelete').hidden = !editingLoan;
   const startDefault = pre.start || toInput(new Date(Math.ceil(Date.now() / HOUR) * HOUR));
-  const l = editingLoan || { type: 'loan', vehicleId: pre.vehicleId || db.vehicles[0]?.id, customer: '', staff: '', start: startDefault,
+  const l = editingLoan || { type: 'loan', vehicleId: pre.vehicleId || db.vehicles[0]?.id, customer: '', staff: myName(), start: startDefault,
     end: pre.end || toInput(new Date(parse(startDefault).getTime() + 4 * HOUR)), undecided: false, returned: false, cancelled: false, note: '' };
   f.type.value = l.type; f.vehicleId.value = l.vehicleId; f.customer.value = l.customer; f.staff.value = l.staff;
   f.start.value = l.start; f.end.value = l.end; f.undecided.checked = !!l.undecided; f.returned.checked = !!l.returned;
   f.cancelled.checked = !!l.cancelled; f.note.value = l.note; f.purpose.value = l.purpose || 'normal'; f.reason.value = l.reason || '';
+  f.returnOdo.value = hasNum(l.returnOdo) ? l.returnOdo : '';
+  $('#loanReturn').hidden = !(editingLoan && isOut(editingLoan));
   syncLoanForm(); loanDlg.showModal();
 }
 function readLoan() {
   const f = loanForm.elements;
   return { ...(editingLoan || {}), type: f.type.value, vehicleId: f.vehicleId.value, customer: f.customer.value.trim(), staff: f.staff.value,
     start: f.start.value, end: f.undecided.checked ? '' : f.end.value, undecided: f.undecided.checked, returned: f.returned.checked,
-    cancelled: f.cancelled.checked, note: f.note.value.trim(), purpose: f.purpose.value, reason: f.reason.value.trim() };
+    cancelled: f.cancelled.checked, note: f.note.value.trim(), purpose: f.purpose.value, reason: f.reason.value.trim(),
+    returnOdo: f.returned.checked && f.returnOdo.value !== '' ? Number(f.returnOdo.value) : undefined };
 }
 const REASONS = {
-  loan: ['車検', '点検・整備', '板金修理', '事故修理', '納車待ち', 'レンタル'],
+  loan: ['車検', '点検・整備', '鈑金修理', '事故修理', '納車待ち', '販売', 'ガラスコート', 'レンタル'],
   corp: ['納車・引取', '試乗・展示', '配送', 'その他'],
   ng: ['点検・整備', '修理', '車検', 'その他'],
 };
+// 用件は複数選べる。「車検、鈑金修理」のように「、」でつないで1つの文字列にする
+const reasonList = (s) => String(s || '').split(/[、,，]/).map((x) => x.trim()).filter(Boolean);
 function renderReasonChips() {
   const f = loanForm.elements;
+  const picked = reasonList(f.reason.value);
   $('#reasonChips').innerHTML = (REASONS[f.type.value] || REASONS.loan)
-    .map((r) => `<button type="button" class="chip ${f.reason.value.trim() === r ? 'on' : ''}" data-reason="${esc(r)}">${esc(r)}</button>`).join('');
+    .map((r) => `<button type="button" class="chip ${picked.includes(r) ? 'on' : ''}" aria-pressed="${picked.includes(r)}" data-reason="${esc(r)}">${esc(r)}</button>`).join('');
 }
 function syncLoanForm() {
   const f = loanForm.elements;
   // 新規の貸出は用件を必須にする（なぜ出しているかを残すため）。用件が空の古いデータは任意のまま
   f.reason.required = f.type.value === 'loan' && (!editingLoan || !!editingLoan.reason);
-  f.reason.placeholder = f.type.value === 'loan' ? '例：車検、板金修理、事故修理…' : f.type.value === 'corp' ? '例：納車の引き取り' : '例：点検整備';
+  f.reason.placeholder = f.type.value === 'loan' ? '例：車検、鈑金修理、事故修理…' : f.type.value === 'corp' ? '例：納車の引き取り' : '例：点検整備';
   renderReasonChips();
+  $('#odoRow').hidden = !(f.type.value === 'loan' && f.returned.checked);
   f.end.disabled = f.undecided.checked;
   const l = readLoan(), w = $('#loanWarn'), msgs = [];
   $('#purposeRow').hidden = l.type !== 'loan';
@@ -1003,7 +1040,8 @@ loanForm.addEventListener('change', syncLoanForm);
 $('#reasonChips').addEventListener('click', (e) => {
   const b = e.target.closest('[data-reason]'); if (!b) return;
   const f = loanForm.elements;
-  f.reason.value = f.reason.value.trim() === b.dataset.reason ? '' : b.dataset.reason; // 同じ候補をもう一度押すと解除
+  const picked = reasonList(f.reason.value), r = b.dataset.reason;
+  f.reason.value = (picked.includes(r) ? picked.filter((x) => x !== r) : [...picked, r]).join('、'); // もう一度押すと外れる
   syncLoanForm();
 });
 $('#presets').addEventListener('click', (e) => {
@@ -1039,21 +1077,63 @@ loanForm.addEventListener('submit', async (e) => {
   if (c.length && !(await ask('同じ車で時間が重複しています。それでも保存しますか？'))) return;
   const pi = purposeIssue(l);
   if (pi && !(await ask(pi + '。このまま保存しますか？'))) return;
+  // 走行距離を入れた（直した）ときは、車両の現在の走行距離にも反映する
+  const car = vehicle(l.vehicleId), odoBefore = car ? car.odo : '';
+  const odoChanged = !!car && hasNum(l.returnOdo) && l.returnOdo !== editingLoan?.returnOdo;
+  if (odoChanged) car.odo = l.returnOdo;
   let undo, title;
   if (editingLoan) {
     const target = editingLoan, before = JSON.parse(JSON.stringify(target));
     Object.assign(target, l); if (!l.returned) delete target.returnedAt; ui.flash = target.id;
     title = '更新しました';
-    undo = () => { Object.keys(target).forEach((k) => delete target[k]); Object.assign(target, before); ui.flash = target.id; save(); render(); notify('更新を取り消しました'); };
+    undo = () => { Object.keys(target).forEach((k) => delete target[k]); Object.assign(target, before); if (odoChanged) car.odo = odoBefore; ui.flash = target.id; save(); render(); notify('更新を取り消しました'); };
   } else {
     const nid = 'L' + Date.now().toString(36); db.loans.push({ ...l, id: nid }); ui.flash = nid;
     title = '登録しました';
-    undo = () => { db.loans = db.loans.filter((x) => x.id !== nid); save(); render(); notify('登録を取り消しました'); };
+    undo = () => { db.loans = db.loans.filter((x) => x.id !== nid); if (odoChanged) car.odo = odoBefore; save(); render(); notify('登録を取り消しました'); };
   }
   const saved = editingLoan || db.loans[db.loans.length - 1];
   save(); loanDlg.close(); render();
   notify(loanSummary(saved), undo, { title });
 });
+
+// ---------- 返却（走行距離をすぐ入力） ----------
+// いま車が出ている貸出（開始済みで未返却）
+function isOut(l) { return l.type === 'loan' && !l.returned && !l.cancelled && parse(l.start).getTime() <= Date.now(); }
+const retDlg = $('#retDlg'), retForm = $('#retForm');
+let returning = null;
+function openReturn(id) {
+  returning = db.loans.find((l) => l.id === id);
+  if (!returning) return;
+  const v = vehicle(returning.vehicleId), f = retForm.elements;
+  $('#retInfo').textContent = loanSummary(returning);
+  f.odo.value = '';
+  f.odo.placeholder = v && hasNum(v.odo) ? String(v.odo) : '例：46800';
+  $('#retPrev').textContent = v && hasNum(v.odo) ? `前回の記録：${Number(v.odo).toLocaleString()}km` : '走行距離の記録はまだありません';
+  f.at.value = toInput(new Date());
+  retDlg.showModal();
+  f.odo.focus();
+}
+retForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const l = returning, v = vehicle(l.vehicleId), f = retForm.elements;
+  const at = f.at.value || toInput(new Date());
+  if (parse(at) < parse(l.start)) return notify('返却日時は、貸出の開始より後にしてください');
+  const odo = f.odo.value === '' ? undefined : Number(f.odo.value);
+  if (hasNum(odo) && v && hasNum(v.odo) && odo < Number(v.odo)
+    && !(await ask(`前回の記録（${Number(v.odo).toLocaleString()}km）より少ない距離です。このまま登録しますか？`))) return;
+  const before = JSON.parse(JSON.stringify(l)), odoBefore = v ? v.odo : '';
+  l.returned = true; l.returnedAt = at;
+  if (hasNum(odo)) { l.returnOdo = odo; if (v) v.odo = odo; }
+  ui.flash = l.id;
+  save(); retDlg.close(); render();
+  notify(`${loanSummary(l)}${hasNum(odo) ? ` ／ ${odo.toLocaleString()}km` : ''}`, () => {
+    Object.keys(l).forEach((k) => delete l[k]); Object.assign(l, before); if (v) v.odo = odoBefore;
+    ui.flash = l.id; save(); render(); notify('返却を取り消しました');
+  }, { title: '返却しました' });
+});
+$('#retCancel').onclick = () => retDlg.close();
+$('#loanReturn').onclick = () => { const id = editingLoan.id; loanDlg.close(); openReturn(id); };
 
 // ---------- 車両ダイアログ ----------
 const vehDlg = $('#vehDlg'), vehForm = $('#vehForm');
@@ -1103,7 +1183,7 @@ function renderVehHistory() {
   $('#vehHistList').innerHTML = all.map((l) => {
     const st = status(l);
     const t = l.type === 'loan' ? esc(l.customer || '（名前なし）') : st;
-    return `<li class="click" data-hist="${l.id}" tabindex="0">${badge(st)}<span class="grow"><b>${t}</b>${l.reason ? ` <span class="why-tag">${esc(l.reason)}</span>` : ''} <span class="muted">${esc(l.staff)}</span></span><span class="muted" style="white-space:normal;text-align:right">${fmt(l.start)} → ${l.end && !l.undecided ? fmt(l.end) : '未定'}</span></li>`;
+    return `<li class="click" data-hist="${l.id}" tabindex="0">${badge(st)}<span class="grow"><b>${t}</b>${l.reason ? ` <span class="why-tag">${esc(l.reason)}</span>` : ''} <span class="muted">${esc(l.staff)}${hasNum(l.returnOdo) ? ` ・ ${Number(l.returnOdo).toLocaleString()}km` : ''}</span></span><span class="muted" style="white-space:normal;text-align:right">${fmt(l.start)} → ${l.end && !l.undecided ? fmt(l.end) : '未定'}</span></li>`;
   }).join('') || '<li class="empty-note">なし</li>';
 }
 $('#vehHistList').addEventListener('click', (e) => {
@@ -1144,6 +1224,7 @@ function closeOnBackdrop(dlg, onOutside) {
   });
 }
 closeOnBackdrop(loanDlg, () => loanDlg.close());
+closeOnBackdrop(retDlg, () => retDlg.close());
 closeOnBackdrop(vehDlg, () => vehDlg.close());
 closeOnBackdrop(document.getElementById('askDlg'), () => document.getElementById('askNo').click()); // 確認は「キャンセル」と同じ扱い
 
